@@ -1,0 +1,5 @@
+@import '../scss/colors.scss';
+
+@mixin backgroundColorProperty($color: $primary-color) {
+    background: $color;
+}

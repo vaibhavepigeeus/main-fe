@@ -1,0 +1,47 @@
+name: PREPROD FE Summary Generation
+# concurrency:
+#   group: ${{ github.workflow }}-${{ github.ref }}
+#   cancel-in-progress: true
+on:
+  pull_request:
+    branches:
+      - pre-production
+    types: 
+      - closed
+jobs:
+  pre-prod-fe-code-review-and-summary-generation:
+    runs-on: ubuntu-latest
+    environment: preprod
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4 
+      - name: Running Python Script
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Create and activate virtual environment
+        run: |
+          python -m venv .venv
+          source .venv/bin/activate
+      - name: Install wkhtmltopdf
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wkhtmltopdf
+          wkhtmltopdf --version  
+      - name: Install dependencies 
+        run: pip install -r requirements.txt 
+      - name: Code Review & Summary
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.PREPROD_FE_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.PREPROD_FE_AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.PREPROD_FE_AWS_REGION }}
+          GITHUB_TOKEN: ${{ secrets.PREPROD_FE_GITHUB_TOKEN }}
+          S3_BUCKET_NAME: ${{ secrets.PREPROD_FE_S3_BUCKET_NAME }}
+          # SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          # SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          # EMAIL_HOST: ${{ secrets.EMAIL_HOST }}
+          SES_SENDER: ${{ secrets.PREPROD_FE_SES_SENDER }}
+          EMAIL_RECIPIENTS: ${{ secrets.PREPROD_FE_EMAIL_RECIPIENTS }}
+        run: |
+          echo "PREPROD FE Code Review & Summary Generation"
+          python code_review_agent.py --repo ${{ github.repository }} --pr ${{ github.event.pull_request.number }}

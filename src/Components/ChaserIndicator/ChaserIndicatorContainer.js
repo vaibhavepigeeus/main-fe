@@ -1,0 +1,567 @@
+import { DataGrid, GridActionsCellItem } from "@mui/x-data-grid";
+import React, { useEffect, useState } from "react";
+import { useSelector } from "react-redux";
+import { ChaserIndicator } from "../../Services/api";
+import instance from "../../redux/api";
+import { CommonButton } from "../common/commonButton";
+import {
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Grid,
+  IconButton,
+  TableContainer,
+  Tooltip,
+} from "@mui/material";
+import CloseIcon from "@mui/icons-material/Close";
+import { AddChaserIndicatorDetails } from "./AddChaserIndicator";
+import AddIcon from "@mui/icons-material/Add";
+import DeleteIcon from "@mui/icons-material/DeleteOutlined";
+import { toast } from "react-toastify";
+import EditIcon from "@mui/icons-material/Edit";
+import VisibilityIcon from "@mui/icons-material/Visibility";
+import { ViewAndEditEntity } from "./ViewAndEditEntity";
+import format from "date-fns/format";
+import { commonToast } from "../common";
+import { set } from "lodash";
+
+// #region Styles
+const AssignBankStatementBar = {
+  display: "flex",
+  justifyContent: "space-between",
+  height: 32,
+  fontWeight: "400",
+  marginTop: 10,
+};
+
+const editEntityUpdate = {
+  width: "90px",
+  padding: "18px 0px",
+  borderRadius: "20px",
+  gap: "8px",
+};
+
+const bankTransactionAddBtn = {
+  background: "#FF5A01",
+  marginLeft: "5%",
+  color: "white",
+  borderRadius: "10px",
+  padding: "5px 20px",
+};
+
+const ResetSubmit = {
+  justifyContent: "flex-end",
+  paddingTop: "0px",
+  marginRight: "12px",
+};
+
+const addBankTransactionReset = {
+  backgroundColor: "white",
+  width: "90px",
+  padding: "16px 0px",
+  borderRadius: "20px",
+  gap: "8px",
+  color: "black",
+  border: "1px solid black",
+};
+
+const EditPageContainerTransactions = {
+  padding: "10px",
+  cursor: "default",
+  width: "100%",
+  marginLeft: "-10px",
+};
+
+const CloseIconStyle = {
+  backgroundColor: "#3B3F44",
+  color: "#ffff",
+  height: "16px",
+  width: "16px",
+  padding: "7px 8px",
+  borderRadius: "32px",
+};
+
+const addBankTransactionSubmit = {
+  backgroundColor: "#FF5A01",
+  width: "90px",
+  padding: "17px 0px",
+  borderRadius: "13px",
+  gap: "8px",
+  color: "white",
+};
+// #endregion
+
+export default function ChaserIndicatorContainer() {
+  // Selectors
+  const toggle = useSelector((state) => state.toggleSideMenu);
+  const { userData } = useSelector((state) => state?.user);
+  const [row, setRow] = useState([{ green_to_yellow: "", yellow_to_red: "" }]);
+  const [tableRows, setTableRows] = useState([]);
+  const [isApiCallInprogress, setIsApiCallInprogress] = useState(false);
+  const [searchText, setSearchText] = useState("");
+  const [ChaserIndicatorDialog, setChaserIndicatorDialog] = useState(false);
+  const [editRow, setEditRow] = useState("");
+  const [viewMode, setViewMode] = useState(false);
+  const [editMode, setEditMode] = useState(false);
+  const [isCreated, setIsCreated] = useState(true);
+  const [editId, setEditId] = useState("");
+  const [pageSize, setPageSize] = useState(5);
+  const [page, setPage] = useState(0);
+  const [currentUpdatedFiledsInEditMode, setCurrentUpdatedFiledsInEditMode] =
+    useState({});
+  const [isDisable, setIsDisable] = useState(false);
+  const [validationStatus, setValidationStatus] = useState(true);
+  const Container = {
+    width: toggle?.isOpen ? "calc(100vw - 305px)" : "calc(100vw - 100px)",
+    display: "flex",
+    flexDirection: "column",
+    gap: 8,
+  };
+
+  const handleDialogClose = () => {
+    setChaserIndicatorDialog(false);
+    setEditMode(false);
+    setViewMode(false);
+
+    if (!editMode && !viewMode) {
+      setRow(
+        {
+          participating_insurer: "",
+        },
+      );
+      setValidationStatus(true);
+    }
+    else if (editMode) {
+      setValidationStatus(true);
+      setCurrentUpdatedFiledsInEditMode({});
+    }
+  };
+
+  const handleActionButton = (rowData, isEditMode) => {
+    const emptyRow = {
+      green_to_yellow: "",
+      yellow_to_red: ""
+    };
+
+    if (rowData && isEditMode) {
+      // Pre-fill the empty row with data for editing
+      setRow({ ...rowData });
+      setEditRow(rowData);
+      setEditMode(true);
+      setEditId(rowData.id);
+      setIsCreated(false);
+    } else if (rowData && !isEditMode) {
+      setRow(rowData);
+      setViewMode(true);
+    } else {
+      // If no rowDataForEdit is provided, it means we are in add mode
+      setRow(emptyRow);
+      setIsCreated(true);
+      setChaserIndicatorDialog(true);
+    }
+    setChaserIndicatorDialog(true);
+    if (rowData) {
+      setIsCreated(false);
+    } else {
+      setIsCreated(true);
+    }
+  };
+
+  const handleReset = () => {
+    const emptyRow = {
+      green_to_yellow: "",
+      yellow_to_red: "",
+    };
+    setRow(emptyRow);
+    setValidationStatus(true);
+  };
+
+  const columns = [
+    { field: "id", headerName: "ID", flex: 0.3, headerAlign: "center" },
+    {
+      field: "green_to_yellow",
+      headerName: "Green to Yellow Duration",
+      flex: 1,
+      headerAlign: "center",
+    },
+    {
+      field: "yellow_to_red",
+      headerName: "Yellow to Red Duration",
+      flex: 1,
+      headerAlign: "center",
+    },
+    {
+      field: "created_by",
+      headerName: "Created By",
+      flex: 1,
+      headerAlign: "center",
+      valueGetter: (params) => params?.value?.user_name ?? "-",
+    },
+    {
+      field: "updated_by",
+      headerName: "Last Modified By",
+      flex: 1,
+      headerAlign: "center",
+      valueGetter: (params) => params?.value?.user_name ?? "-",
+    },
+    {
+      field: "updatedDateAndTime",
+      headerName: "Last Modified Date",
+      flex: 1,
+      headerAlign: "center",
+      valueGetter: (params) => format(params?.value, "dd-MM-yyyy") ?? "-",
+    },
+    ...(userData?.role !== "CC Processor"
+      ? [
+        {
+          field: "actions",
+          type: "actions",
+          headerName: "Actions",
+          flex: 0.8,
+          cellClassName: "actions",
+          getActions: ({ row }) => {
+            let actionsList = [];
+            if (UserAuthorisation?.["Edit"] === "Y") {
+              actionsList.push(
+                <GridActionsCellItem
+                  icon={
+                    <Tooltip title="Edit">
+                      {" "}
+                      <EditIcon />{" "}
+                    </Tooltip>
+                  }
+                  label="Edit"
+                  className="textPrimary"
+                  onClick={() => handleActionButton(row, true)}
+                  color="inherit"
+                />
+              );
+            }
+            // if (UserAuthorisation?.['Delete'] === "Y") {
+            //   actionsList.push(
+            //     <GridActionsCellItem
+            //       icon={<Tooltip title="Delete"><DeleteIcon /> </Tooltip>}
+            //       label="Delete"
+            //       onClick={() => handleDeleteClick(row.id)}
+            //       color="inherit"
+            //     />
+            //   );
+            // }
+            if (UserAuthorisation?.["View"] === "Y") {
+              actionsList.push(
+                <GridActionsCellItem
+                  icon={<VisibilityIcon />}
+                  label="view"
+                  className="textPrimary"
+                  onClick={() => handleActionButton(row, false)}
+                  color="inherit"
+                />
+              );
+            }
+            return actionsList;
+          },
+        },
+      ]
+      : [
+        {
+          field: "actions",
+          type: "actions",
+          headerName: "Actions",
+          flex: 0.8,
+          cellClassName: "actions",
+          getActions: ({ row }) => {
+            let actionsList = [];
+
+            // if (UserAuthorisation?.['View'] === "Y") {
+            actionsList.push(
+              <GridActionsCellItem
+                icon={<VisibilityIcon />}
+                label="view"
+                className="textPrimary"
+                onClick={() => handleActionButton(row, false)}
+                color="inherit"
+              />
+            );
+            // }
+
+            return actionsList;
+          },
+        }
+      ]),
+  ];
+
+  const loadData = async () => {
+    try {
+      setIsApiCallInprogress(true);
+      const resp = await instance.get(ChaserIndicator);
+      setIsApiCallInprogress(false);
+      if (resp.status === 200) {
+        // const sortedData = resp.data.sort((a, b) => b.id - a.id);
+        setTableRows(resp.data);
+      } else {
+        setTableRows([]);
+      }
+    } catch (err) {
+      setIsApiCallInprogress(false);
+      console.error("err", err);
+    }
+  };
+
+  const UserAuthorisation =
+    userData?.user_permissions?.permissions_list["Admin Table Maintenance"];
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const handleInputChange = (colName, value) => {
+    const updatedRow = { ...row };
+
+    updatedRow[colName] = value;
+    setRow(updatedRow);
+    // Edit Mode
+    if (editMode) {
+      setCurrentUpdatedFiledsInEditMode({
+        ...currentUpdatedFiledsInEditMode,
+        [colName]: value,
+      });
+    }
+  };
+  const validateRow = (row) => {
+    const fieldValidations = {};
+
+    // Perform your validations here, for example:
+    if (isNaN(row.green_to_yellow) || !Number.isInteger(parseFloat(row.green_to_yellow))) {
+      fieldValidations.green_to_yellow = "'Green to Yellow Duration' should be an integer";
+    }
+
+    if (
+      !row ||
+      !row.green_to_yellow ||
+      row.green_to_yellow.trim() === ""
+    ) {
+      fieldValidations.green_to_yellow = "This field is required";
+    }
+
+    if (isNaN(row.yellow_to_red) || !Number.isInteger(parseFloat(row.yellow_to_red))) {
+      fieldValidations.yellow_to_red = "'Yellow to Red Duration' should be an integer";
+    }
+
+    if (
+      !row ||
+      !row.yellow_to_red ||
+      row.yellow_to_red.trim() === ""
+    ) {
+      fieldValidations.yellow_to_red = "This field is required";
+    }
+    // Add more validations for other fields...
+
+    setValidationStatus((prevStatus) => {
+      const newStatus = fieldValidations;
+      return newStatus;
+    });
+
+    return Object.keys(fieldValidations).length === 0;
+  };
+
+  const handleSubmit = async () => {
+    setIsDisable(true);
+    // Validate row before submission
+    const isRowValid = validateRow(row);
+
+    let editModeObj = {};
+    if (editMode) {
+      editModeObj.id = editRow?.id;
+      editModeObj["updated_by"] = userData?.id ?? "";
+      editModeObj = { ...editModeObj, ...currentUpdatedFiledsInEditMode };
+    }
+
+    if (!isRowValid) {
+      // If row is invalid, stop the submission and display an error
+      commonToast("error", "Please fill all required fields.");
+      setIsDisable(false);
+      return;
+    }
+
+    try {
+      let response;
+      if (editMode) {
+        response = await instance.patch(
+          ChaserIndicator + editId + "/",
+          editModeObj
+        );
+        // clear preiously updated stored data
+        setCurrentUpdatedFiledsInEditMode({});
+      } else {
+        row.created_by = userData?.id ?? "";
+
+        response = await instance.post(ChaserIndicator, row);
+      }
+
+      if (response) {
+        if (editMode) {
+          commonToast("success", "Updated successfully !");
+        } else {
+          commonToast("success", "Submission successful !");
+        }
+
+        // clean up
+        cleanupTransactionData();
+      }
+    } catch (err) {
+      commonToast("error", "Submission failed. Please try again.");
+    } finally {
+      setIsDisable(false);
+    }
+  };
+
+  const cleanupTransactionData = () => {
+    handleDialogClose();
+    loadData();
+  };
+
+  return (
+    <div style={Container}>
+      <div style={AssignBankStatementBar}>
+        <span style={{ color: "#FF5A01", fontSize: "24px" }}>
+          Chaser Indicator
+        </span>
+        <div style={{ display: "flex", marginRight: "10px" }}>
+          {UserAuthorisation?.["Creation"] === "Y" && (
+            <>
+              <CommonButton
+                text="Add"
+                handleClick={() => handleActionButton()}
+                sx={bankTransactionAddBtn}
+                hoverColor="#FF5A01"
+                disabled={tableRows.length > 0}
+              />
+            </>
+          )}
+        </div>
+      </div>
+
+      <div
+        style={{
+          height: "calc(100vh - 230px)",
+          position: "relative",
+          display: "flex",
+          flexDirection: "row-reverse",
+        }}
+      >
+        <DataGrid
+          loading={isApiCallInprogress}
+          rows={tableRows}
+          columns={columns}
+          // pageSize={pageSize}
+          rowCount={tableRows?.length}
+          hideFooterPagination
+          hideFooter
+          // onPageChange={(newPage) => {
+          //   setPage(newPage);
+          // }}
+          // paginationMode="server"
+          // onPageSizeChange={(newPageSize) => setPageSize(newPageSize)}
+          showCellRightBorder={true}
+          rowHeight={38}
+        // checkboxSelection
+        // onSelectionModelChange={(id) => {
+        //   setArrToBeDeleted(id);
+        // }}
+        />
+      </div>
+      {/* <ParticipatingPartnerDetails /> */}
+      <Dialog
+        open={ChaserIndicatorDialog}
+        disableBackdropClick
+        disableEscapeKeyDown
+        aria-labelledby="alert-dialog-title"
+        aria-describedby="alert-dialog-description"
+        fullWidth
+      // PaperProps={{ style: dialogStyle }}
+      >
+        <DialogTitle
+          id="alert-dialog-title"
+          sx={{ cursor: "default", paddingBottom: "0px" }}
+        >
+          {viewMode
+            ? "View Chaser Indicator"
+            : editMode
+              ? "Edit Chaser Indicator"
+              : "Add Chaser Indicator"}
+          <IconButton
+            aria-label="close"
+            onClick={handleDialogClose}
+            style={{ position: "absolute", right: 12, top: 12 }}
+          >
+            <CloseIcon style={CloseIconStyle} />
+          </IconButton>
+          <hr style={{ width: "100%" }} />
+        </DialogTitle>
+        <DialogContent
+          sx={{ overflowX: "hidden", padding: "0px 24px 5px 24px" }}
+        >
+          <div elevation={4} style={EditPageContainerTransactions}>
+            {isCreated ? (
+              <TableContainer style={{ maxHeight: "300px" }}>
+                <AddChaserIndicatorDetails
+                  handleInputChange={handleInputChange}
+                  row={row}
+                  validationStatus={validationStatus}
+                />
+              </TableContainer>
+            ) : (
+              <>
+                <Grid display={"flex"} flexDirection={"column"}>
+                  <ViewAndEditEntity
+                    row={row}
+                    viewMode={viewMode}
+                    validationStatus={validationStatus}
+                    editMode={editMode}
+                    handleInputChange={handleInputChange}
+                  />
+                </Grid>
+              </>
+            )}
+          </div>
+        </DialogContent>
+
+        <DialogActions style={ResetSubmit}>
+          {viewMode ? null : (
+            <>
+              {isCreated && (
+                <CommonButton
+                  sx={addBankTransactionReset}
+                  text="Reset"
+                  handleClick={() => handleReset()}
+                  disabled={editMode}
+                />
+              )}
+              {editMode && (
+                <CommonButton
+                  sx={editEntityUpdate}
+                  text="Update"
+                  handleClick={handleSubmit}
+                  disabled={
+                    Object.keys(currentUpdatedFiledsInEditMode)?.length <= 0
+                  || isDisable}
+                  hoverColor="#FF5A01"
+                />
+              )}
+              {!editMode && !viewMode && (
+                <CommonButton
+                  sx={addBankTransactionSubmit}
+                  text="Submit"
+                  handleClick={handleSubmit}
+                  hoverColor="#FF5A01"
+                  disabled={isDisable}
+                />
+              )}
+            </>
+          )}
+        </DialogActions>
+      </Dialog>
+    </div>
+  );
+}
